@@ -1,4 +1,6 @@
 import os
+import sys
+from argparse import ArgumentParser
 from pathlib import Path
 
 from sarvamai import SarvamAI
@@ -11,12 +13,27 @@ if env_file.exists():
             os.environ.setdefault("SARVAM_API_KEY", line.partition("=")[2].strip().strip("\"'"))
             break
 
-api_key = os.environ["SARVAM_API_KEY"]
-client = SarvamAI(api_subscription_key=api_key)
+def main() -> None:
+    parser = ArgumentParser(description="Chat with Sarvam AI")
+    parser.add_argument("prompt", nargs="?", default="Hello!", help="Message to send")
+    args = parser.parse_args()
 
-response = client.chat.completions_v2(
-    model="sarvam-105b-conversations",
-    messages=[{"role": "user", "content": "Hello!"}],
-)
+    # Sarvam responses may contain Unicode characters (including Indic scripts
+    # and emoji), while Windows terminals often default to cp1252.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
 
-print(response.choices[0].message.content)
+    api_key = os.environ["SARVAM_API_KEY"]
+    client = SarvamAI(api_subscription_key=api_key)
+
+    response = client.chat.completions_v2(
+        model="sarvam-105b-conversations",
+        messages=[{"role": "user", "content": args.prompt}],
+    )
+
+    print(response.choices[0].message.content)
+
+
+if __name__ == "__main__":
+    main()
+
