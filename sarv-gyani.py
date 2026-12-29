@@ -567,8 +567,10 @@ def run_streamlit_app() -> None:
         st.session_state.answers = {}
     if "step" not in st.session_state:
         st.session_state.step = 0
+    if "language" not in st.session_state:
+        st.session_state.language = "English"
 
-    language = st.selectbox("Language", list(LANGUAGES), index=0)
+    language = st.selectbox("Language", list(LANGUAGES), key="language")
     answers = st.session_state.answers
     step = st.session_state.step
 
