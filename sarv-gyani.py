@@ -10,13 +10,16 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Literal
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
+import certifi
 from pydantic import BaseModel, Field, ValidationError
-from sarvamai import SarvamAI
 
 
 ROOT = Path(__file__).parent
@@ -199,8 +202,8 @@ class Analysis(BaseModel):
     final_insight: str
 
 
-def parse_model_json(response: Any) -> dict[str, Any]:
-    content = response.choices[0].message.content
+def parse_model_json(response: dict[str, Any]) -> dict[str, Any]:
+    content = response["choices"][0]["message"]["content"]
     if isinstance(content, list):
         content = "".join(str(item) for item in content)
     text = str(content).strip()
@@ -213,8 +216,13 @@ def parse_model_json(response: Any) -> dict[str, Any]:
 def analyze_with_sarvam(language: str, answers: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
     api_key = os.getenv("SARVAM_API_KEY")
     if not api_key:
+        try:
+            import streamlit as st
+            api_key = st.secrets["SARVAM_API_KEY"]
+        except Exception:
+            api_key = None
+    if not api_key:
         raise RuntimeError("SARVAM_API_KEY is not configured")
-    client = SarvamAI(api_subscription_key=api_key)
     mentor = LANGUAGES[language]["mentor"]
     prompt = {
         "language": language,
@@ -231,16 +239,33 @@ JSON schema: {{"language": string, "personality": string, "financial_profile": o
 "decision": string, "scenarios": [{{"type": "BEST_CASE|AVERAGE_CASE|WORST_CASE",
 "description": string, "financial_impact": string, "monthly_cash_flow_impact": string,
 "assumptions": [string], "risks": [string]}}], "final_insight": string}}"""
-    response = client.chat.completions_v2(
-        model="sarvam-105b-conversations",
-        messages=[
+    payload = json.dumps({
+        "model": "sarvam-105b-conversations",
+        "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
         ],
-        temperature=0.25,
-        max_tokens=2200,
-        response_format={"type": "json_object"},
+        "temperature": 0.25,
+        "max_tokens": 2200,
+        "response_format": {"type": "json_object"},
+    }).encode("utf-8")
+    request = Request(
+        "https://api.sarvam.ai/v1/chat/completions",
+        data=payload,
+        headers={
+            "api-subscription-key": api_key,
+            "Content-Type": "application/json",
+        },
+        method="POST",
     )
+    try:
+        with urlopen(request, timeout=60, context=ssl.create_default_context(cafile=certifi.where())) as result:
+            response = json.loads(result.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Sarvam API HTTP {exc.code}: {detail}") from exc
+    except URLError as exc:
+        raise RuntimeError(f"Sarvam API connection failed: {exc.reason}") from exc
     raw = parse_model_json(response)
     result = Analysis.model_validate(raw)
     if [item.type for item in result.scenarios] != ["BEST_CASE", "AVERAGE_CASE", "WORST_CASE"]:
@@ -483,8 +508,122 @@ class Handler(BaseHTTPRequestHandler):
         return
 
 
+def run_streamlit_app() -> None:
+    import streamlit as st
+
+    st.set_page_config(page_title="Sarv Gyani", page_icon="â›ï¸", layout="wide")
+    st.title("Sarv Gyani Â· Overworld Finance")
+    st.caption("AI-assisted financial decision support powered by Sarvam")
+
+    if "answers" not in st.session_state:
+        st.session_state.answers = {}
+    if "step" not in st.session_state:
+        st.session_state.step = 0
+
+    language = st.selectbox("Language", list(LANGUAGES), index=0)
+    answers = st.session_state.answers
+    step = st.session_state.step
+
+    questions = [
+        ("Age and life stage", "Age", "age", "marital_status", "dependents"),
+        ("Monthly income", "Income", "monthly_income", "additional_income", "income_stability"),
+        ("Monthly expenses", "Expenses", "household", "housing", "education"),
+        ("Savings and assets", "Assets", "savings", "fd", "mutual_funds"),
+        ("Existing liabilities", "Liabilities", "debt_status", "home_balance", "home_emi"),
+        ("Emergency fund", "Protection", "emergency_savings", "health_insurance", "life_insurance"),
+        ("Financial goals", "Goals", "goals", None, None),
+        ("Risk appetite", "Risk", "experience", "loss_reaction", "market_comfort"),
+        ("Flexibility", "Uncertainty", "job_security", "income_change", "large_expenses"),
+        ("The decision", "Decision", "decision", None, None),
+    ]
+
+    title, _, field1, field2, field3 = questions[step]
+    st.progress((step + 1) / 10)
+    st.subheader(f"{step + 1}/10 Â· {title}")
+
+    if step == 0:
+        answers["age"] = st.number_input("Age", min_value=0, value=int(answers.get("age", 0)))
+        answers["marital_status"] = st.selectbox("Marital status", ["", "Single", "Married", "Other"], index=max(0, ["", "Single", "Married", "Other"].index(str(answers.get("marital_status", ""))) if str(answers.get("marital_status", "")) in ["", "Single", "Married", "Other"] else 0))
+        answers["dependents"] = st.number_input("Dependents", min_value=0, value=int(answers.get("dependents", 0)))
+    elif step == 1:
+        answers["monthly_income"] = st.number_input("Monthly take-home income (â‚¹)", min_value=0.0, value=float(answers.get("monthly_income", 0)))
+        answers["additional_income"] = st.number_input("Additional monthly income (â‚¹)", min_value=0.0, value=float(answers.get("additional_income", 0)))
+        answers["income_stability"] = st.selectbox("Income stability", ["Fixed", "Variable", "Seasonal", "Uncertain"])
+    elif step == 2:
+        for key, label in [("household", "Household"), ("housing", "Housing"), ("education", "Education")]:
+            answers[key] = st.number_input(f"{label} expenses (â‚¹)", min_value=0.0, value=float(answers.get(key, 0)))
+    elif step == 3:
+        for key, label in [("savings", "Savings"), ("fd", "FD/RD"), ("mutual_funds", "Mutual funds")]:
+            answers[key] = st.number_input(f"{label} (â‚¹)", min_value=0.0, value=float(answers.get(key, 0)))
+    elif step == 4:
+        answers["debt_status"] = st.selectbox("Existing debt?", ["No", "Yes"], index=0)
+        answers["home_balance"] = st.number_input("Home loan balance (â‚¹)", min_value=0.0, value=float(answers.get("home_balance", 0)))
+        answers["home_emi"] = st.number_input("Home loan EMI (â‚¹)", min_value=0.0, value=float(answers.get("home_emi", 0)))
+    elif step == 5:
+        answers["emergency_savings"] = st.number_input("Emergency savings (â‚¹)", min_value=0.0, value=float(answers.get("emergency_savings", 0)))
+        answers["health_insurance"] = st.selectbox("Health insurance", ["Yes", "No"])
+        answers["life_insurance"] = st.selectbox("Life insurance", ["Yes", "No"])
+    elif step == 6:
+        answers["goals"] = st.text_area("Your financial goals", value=str(answers.get("goals", "")))
+    elif step == 7:
+        answers["experience"] = st.selectbox("Investment experience", ["None", "Some", "Experienced"])
+        answers["loss_reaction"] = st.selectbox("If an investment fell 20%", ["Panic and sell", "Wait and review", "Invest more if fundamentals are sound"])
+        answers["market_comfort"] = st.selectbox("Market comfort", ["Low", "Medium", "High"])
+    elif step == 8:
+        answers["job_security"] = st.selectbox("Job security", ["Low", "Medium", "High"])
+        answers["income_change"] = st.selectbox("Expected income change", ["Decrease", "Stay similar", "Increase", "Uncertain"])
+        answers["large_expenses"] = st.number_input("Expected large expenses (â‚¹)", min_value=0.0, value=float(answers.get("large_expenses", 0)))
+    else:
+        answers["decision"] = st.text_area("What decision are you considering?", value=str(answers.get("decision", "")))
+
+    cols = st.columns([1, 1])
+    with cols[0]:
+        if st.button("Previous", disabled=step == 0):
+            st.session_state.step -= 1
+            st.rerun()
+    with cols[1]:
+        if step < 9:
+            if st.button("Continue", type="primary"):
+                st.session_state.step += 1
+                st.rerun()
+        elif st.button("Analyze my decision", type="primary"):
+            if not str(answers.get("decision", "")).strip():
+                st.error("Please describe the decision you are considering.")
+            else:
+                try:
+                    api_key = os.getenv("SARVAM_API_KEY")
+                    if not api_key:
+                        api_key = st.secrets["SARVAM_API_KEY"]
+                    os.environ["SARVAM_API_KEY"] = api_key
+                    profile = calculate_profile(answers)
+                    result = analyze_with_sarvam(language, answers, profile)
+                    result["disclaimer"] = DISCLAIMER
+                    st.subheader("Financial health snapshot")
+                    st.metric("Monthly savings", money(profile["monthly_savings"]))
+                    st.metric("Emergency fund", f"{money(profile['emergency_fund'])} ({profile['emergency_fund_months']} months)")
+                    st.metric("Debt-to-income", f"{profile['debt_to_income_ratio']}%")
+                    st.metric("Risk profile", profile["risk_profile"])
+                    for index, scenario in enumerate(result["scenarios"]):
+                        st.markdown(f"### {scenario['type'].replace('_', ' ')}")
+                        st.write(scenario["description"])
+                        st.write(scenario["financial_impact"])
+                        st.caption("Cash flow: " + scenario["monthly_cash_flow_impact"])
+                    st.info(result["final_insight"])
+                    st.caption(result["disclaimer"])
+                except Exception as exc:
+                    st.error(str(exc))
+
+
 def main() -> None:
     load_local_env()
+    try:
+        import streamlit as st
+        from streamlit.runtime import exists
+        if exists():
+            run_streamlit_app()
+            return
+    except Exception:
+        pass
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
