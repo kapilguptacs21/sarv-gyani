@@ -20,6 +20,16 @@ An India-first, multilingual financial decision assistant powered by Sarvam AI.
 
 4. Open <http://127.0.0.1:8000>.
 
+## Streamlit Cloud
+
+In Streamlit Community Cloud, open **App settings → Secrets** and add:
+
+```toml
+SARVAM_API_KEY="your_sarvam_api_key_here"
+```
+
+Then redeploy the app. The main entrypoint is `sarv-gyani.py`.
+
 ## What is implemented
 
 - Seven language choices with fictional, non-celebrity mentor personalities.
@@ -37,5 +47,4 @@ The app does not collect passwords, card numbers, or financial account credentia
 
 ## Voice support
 
-Use Chrome or Edge for the best voice experience. On each question, choose **Read question aloud** or select the ðŸŽ™ï¸ button beside a field, then allow microphone access when the browser asks. The spoken language follows the selected assessment language. If speech recognition is unavailable, the same fields remain available for typing.
-
+Use Chrome or Edge for the best voice experience. On each question, choose **Read question aloud** or select the 🎙️ button beside a field, then allow microphone access when the browser asks. The spoken language follows the selected assessment language. If speech recognition is unavailable, the same fields remain available for typing.
