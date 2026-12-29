@@ -8,14 +8,17 @@ before the model is asked to explain the result.
 from __future__ import annotations
 
 import json
+import io
 import os
 import re
 import ssl
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Literal
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import certifi
@@ -403,6 +406,219 @@ STREAMLIT_UI.update({
         "previous": "← മുമ്പത്തെ ക്വസ്റ്റ്", "continue": "അടുത്ത ക്വസ്റ്റ് →", "analyze": "എന്റെ തീരുമാനം തയ്യാറാക്കുക", "missing_decision": "നിങ്ങൾ പരിഗണിക്കുന്ന സാമ്പത്തിക തീരുമാനം വിവരിക്കുക.", "snapshot": "പ്ലെയർ ഇൻവെന്ററി സ്നാപ്പ്ഷോട്ട്", "monthly_savings": "മാസസമ്പാദ്യം", "emergency_fund": "അടിയന്തര നിധി", "debt_income": "കടം-വരുമാന അനുപാതം", "risk_profile": "റിസ്ക് പ്രൊഫൈൽ", "cash_flow": "വിഭവ പ്രവാഹം: "
     },
 })
+
+for _language, _pdf_labels in {
+    "English": {"pdf_button": "Generate multilingual PDF", "pdf_help": "The PDF will contain one translated outcome section for every supported language.", "pdf_ready": "Your multilingual PDF is ready."},
+    "Hindi": {"pdf_button": "बहुभाषी PDF बनाएं", "pdf_help": "PDF में हर समर्थित भाषा के लिए अलग अनुवादित outcome section होगा।", "pdf_ready": "आपका बहुभाषी PDF तैयार है।"},
+    "Bengali": {"pdf_button": "বহুভাষিক PDF তৈরি করুন", "pdf_help": "PDF-এ প্রতিটি সমর্থিত ভাষার জন্য আলাদা অনুবাদিত outcome section থাকবে।", "pdf_ready": "আপনার বহুভাষিক PDF প্রস্তুত।"},
+    "Tamil": {"pdf_button": "பலமொழி PDF உருவாக்கவும்", "pdf_help": "PDF-ல் ஆதரிக்கப்படும் ஒவ்வொரு மொழிக்கும் தனி மொழிபெயர்க்கப்பட்ட outcome section இருக்கும்.", "pdf_ready": "உங்கள் பலமொழி PDF தயாராக உள்ளது."},
+    "Telugu": {"pdf_button": "బహుభాషా PDF రూపొందించండి", "pdf_help": "PDFలో ప్రతి మద్దతు ఉన్న భాషకు ప్రత్యేక అనువాద outcome section ఉంటుంది.", "pdf_ready": "మీ బహుభాషా PDF సిద్ధంగా ఉంది."},
+    "Kannada": {"pdf_button": "ಬಹುಭಾಷಾ PDF ರಚಿಸಿ", "pdf_help": "PDFನಲ್ಲಿ ಬೆಂಬಲಿತ ಪ್ರತಿಯೊಂದು ಭಾಷೆಗೆ ಪ್ರತ್ಯೇಕ ಅನುವಾದಿತ outcome section ಇರುತ್ತದೆ.", "pdf_ready": "ನಿಮ್ಮ ಬಹುಭಾಷಾ PDF ಸಿದ್ಧವಾಗಿದೆ."},
+    "Malayalam": {"pdf_button": "ബഹുഭാഷാ PDF തയ്യാറാക്കുക", "pdf_help": "PDF-ൽ പിന്തുണയ്ക്കുന്ന ഓരോ ഭാഷയ്ക്കും പ്രത്യേക വിവർത്തനം ചെയ്ത outcome section ഉണ്ടായിരിക്കും.", "pdf_ready": "നിങ്ങളുടെ ബഹുഭാഷാ PDF തയ്യാറാണ്."},
+}.items():
+    STREAMLIT_UI.setdefault(_language, {}).update(_pdf_labels)
+
+
+PDF_LANGUAGE_CODES = {
+    "English": "en-IN",
+    "Hindi": "hi-IN",
+    "Bengali": "bn-IN",
+    "Tamil": "ta-IN",
+    "Telugu": "te-IN",
+    "Kannada": "kn-IN",
+    "Malayalam": "ml-IN",
+}
+
+
+def _api_key_from_streamlit(st: Any) -> str:
+    api_key = os.getenv("SARVAM_API_KEY")
+    if not api_key:
+        try:
+            api_key = st.secrets["SARVAM_API_KEY"]
+        except Exception as exc:
+            raise RuntimeError("SARVAM_API_KEY is not configured") from exc
+    return str(api_key)
+
+
+def _sarvam_json_request(url: str, api_key: str, method: str = "GET", payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    headers = {"api-subscription-key": api_key}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    request = Request(url, data=data, headers=headers, method=method)
+    try:
+        with urlopen(request, timeout=120, context=ssl.create_default_context(cafile=certifi.where())) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Sarvam Document Translation HTTP {exc.code}: {detail}") from exc
+    except URLError as exc:
+        raise RuntimeError(f"Sarvam Document Translation connection failed: {exc.reason}") from exc
+
+
+def _build_english_outcome_pdf(result: dict[str, Any], profile: dict[str, Any]) -> bytes:
+    """Create a compact English source PDF for Sarvam Document Translation."""
+    from html import escape
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
+
+    output = io.BytesIO()
+    document = SimpleDocTemplate(
+        output,
+        pagesize=A4,
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+        title="Sarv Gyani - Multilingual financial outcome",
+        author="Sarv Gyani",
+    )
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle("OutcomeTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=20, leading=25, alignment=TA_CENTER, spaceAfter=12)
+    heading_style = ParagraphStyle("OutcomeHeading", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=13, leading=17, spaceBefore=10, spaceAfter=6)
+    body_style = ParagraphStyle("OutcomeBody", parent=styles["BodyText"], fontName="Helvetica", fontSize=9.5, leading=13, spaceAfter=6)
+    small_style = ParagraphStyle("OutcomeSmall", parent=body_style, fontSize=8, leading=11, textColor="#555555")
+
+    def paragraph(text: Any, style: ParagraphStyle = body_style) -> Paragraph:
+        return Paragraph(escape(str(text or "")).replace("\n", "<br/>"), style)
+
+    story: list[Any] = [
+        paragraph("Sarv Gyani · Overworld Finance", title_style),
+        paragraph("Multilingual financial decision outcome", heading_style),
+        paragraph(f"Decision: {result.get('decision', '')}"),
+        paragraph(
+            "This source page is translated by Sarvam Document Translation into English, Hindi, Bengali, Tamil, Telugu, Kannada, and Malayalam."
+        ),
+        paragraph(
+            "Monthly income: " + money(float(profile.get("monthly_income", 0)))
+            + " · Monthly savings: " + money(float(profile.get("monthly_savings", 0)))
+            + " · Emergency fund: " + money(float(profile.get("emergency_fund", 0)))
+            + f" ({profile.get('emergency_fund_months', 0)} months)",
+        ),
+    ]
+    for scenario in result.get("scenarios", []):
+        story.append(paragraph(str(scenario.get("type", "")).replace("_", " "), heading_style))
+        story.append(paragraph(scenario.get("description", "")))
+        story.append(paragraph(scenario.get("financial_impact", "")))
+        story.append(paragraph("Cash flow: " + str(scenario.get("monthly_cash_flow_impact", ""))))
+        assumptions = scenario.get("assumptions", [])
+        risks = scenario.get("risks", [])
+        if assumptions:
+            story.append(paragraph("Assumptions: " + " · ".join(str(item) for item in assumptions), small_style))
+        if risks:
+            story.append(paragraph("Risks: " + " · ".join(str(item) for item in risks), small_style))
+    story.extend([
+        paragraph("Guide's insight", heading_style),
+        paragraph(result.get("final_insight", "")),
+        paragraph(DISCLAIMER, small_style),
+    ])
+    document.build(story)
+    return output.getvalue()
+
+
+def _merge_pdf_documents(documents: list[bytes]) -> bytes:
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    for document in documents:
+        reader = PdfReader(io.BytesIO(document))
+        for page in reader.pages:
+            writer.add_page(page)
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
+def create_multilingual_outcome_pdf(
+    result: dict[str, Any],
+    profile: dict[str, Any],
+    answers: dict[str, Any],
+    selected_language: str,
+    api_key: str,
+    progress: Any = None,
+) -> bytes:
+    """Translate one English source PDF into seven language pages and merge them."""
+    if progress:
+        progress("Preparing the English source document…")
+    source_result = result if selected_language == "English" else analyze_with_sarvam("English", answers, profile)
+    source_pdf = _build_english_outcome_pdf(source_result, profile)
+    target_codes = [code for name, code in PDF_LANGUAGE_CODES.items() if name != "English"]
+
+    if progress:
+        progress("Uploading the outcome to Sarvam Document Translation…")
+    job = _sarvam_json_request(
+        "https://api.sarvam.ai/translate/document/jobs",
+        api_key,
+        method="POST",
+        payload={
+            "job_name": "sarv-gyani-multilingual-outcome",
+            "source_language_code": "en-IN",
+            "target_language_codes": target_codes,
+            "original_filename": "sarv_gyani_outcome.pdf",
+            "genre": "general",
+        },
+    )
+    job_id = job["job_id"]
+    upload = Request(
+        job["upload_url"],
+        data=source_pdf,
+        headers={"Content-Type": "application/pdf", "x-ms-blob-type": "BlockBlob"},
+        method="PUT",
+    )
+    try:
+        with urlopen(upload, timeout=120) as response:
+            response.read()
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Sarvam document upload HTTP {exc.code}: {detail}") from exc
+
+    _sarvam_json_request(f"https://api.sarvam.ai/translate/document/jobs/{job_id}/start", api_key, method="POST")
+    deadline = time.monotonic() + 300
+    terminal = {"Completed", "PartiallyCompleted", "Failed"}
+    status: dict[str, Any] = {}
+    while time.monotonic() < deadline:
+        status = _sarvam_json_request(f"https://api.sarvam.ai/translate/document/jobs/{job_id}/live-status", api_key)
+        if progress:
+            progress(f"Translating pages… {status.get('progress', 0)}%")
+        if status.get("job_state") in terminal:
+            break
+        time.sleep(10)
+    if status.get("job_state") not in {"Completed", "PartiallyCompleted"}:
+        raise RuntimeError(status.get("error_message") or "Sarvam translation job did not complete in time")
+
+    documents = [source_pdf]
+    completed = {item.get("target_language_code") for item in status.get("translations", []) if item.get("state") == "Completed"}
+    missing = [code for code in target_codes if code not in completed]
+    if missing:
+        raise RuntimeError("Sarvam could not translate: " + ", ".join(missing))
+
+    for code in target_codes:
+        if progress:
+            progress(f"Exporting {code} PDF…")
+        export = _sarvam_json_request(
+            f"https://api.sarvam.ai/translate/document/jobs/{job_id}/export?{urlencode({'lang': code, 'format': 'pdf'})}",
+            api_key,
+            method="POST",
+        )
+        export_id = export.get("export_id")
+        export_status: dict[str, Any] = {}
+        export_deadline = time.monotonic() + 180
+        while time.monotonic() < export_deadline:
+            export_status = _sarvam_json_request(
+                f"https://api.sarvam.ai/translate/document/jobs/{job_id}/export/status?{urlencode({'export_id': export_id})}",
+                api_key,
+            )
+            if export_status.get("export_state") in {"Completed", "Failed"}:
+                break
+            time.sleep(5)
+        if export_status.get("export_state") != "Completed":
+            raise RuntimeError(f"PDF export failed for {code}")
+        with urlopen(export_status["download_url"], timeout=120) as response:
+            documents.append(response.read())
+    return _merge_pdf_documents(documents)
 
 
 HTML = r'''<!doctype html>
@@ -792,27 +1008,61 @@ def run_streamlit_app() -> None:
                 st.error(ui.get("missing_decision", "Please describe the decision you are considering."))
             else:
                 try:
-                    api_key = os.getenv("SARVAM_API_KEY")
-                    if not api_key:
-                        api_key = st.secrets["SARVAM_API_KEY"]
+                    api_key = _api_key_from_streamlit(st)
                     os.environ["SARVAM_API_KEY"] = api_key
                     profile = calculate_profile(answers)
                     result = analyze_with_sarvam(language, answers, profile)
                     result["disclaimer"] = DISCLAIMER
-                    st.subheader(ui.get("snapshot", "Financial health snapshot"))
-                    st.metric(ui.get("monthly_savings", "Monthly savings"), money(profile["monthly_savings"]))
-                    st.metric(ui.get("emergency_fund", "Emergency fund"), f"{money(profile['emergency_fund'])} ({profile['emergency_fund_months']} months)")
-                    st.metric(ui.get("debt_income", "Debt-to-income"), f"{profile['debt_to_income_ratio']}%")
-                    st.metric(ui.get("risk_profile", "Risk profile"), profile["risk_profile"])
-                    for index, scenario in enumerate(result["scenarios"]):
-                        st.markdown(f"### {scenario['type'].replace('_', ' ')}")
-                        st.write(scenario["description"])
-                        st.write(scenario["financial_impact"])
-                        st.caption(ui.get("cash_flow", "Cash flow: ") + scenario["monthly_cash_flow_impact"])
-                    st.info(result["final_insight"])
-                    st.caption(result["disclaimer"])
+                    st.session_state.analysis_result = result
+                    st.session_state.analysis_profile = profile
+                    st.session_state.analysis_language = language
+                    st.session_state.multilingual_pdf = None
                 except Exception as exc:
                     st.error(str(exc))
+
+    if step == 9 and st.session_state.get("analysis_result"):
+        saved_result = st.session_state.analysis_result
+        saved_profile = st.session_state.analysis_profile
+        saved_language = st.session_state.get("analysis_language", language)
+        st.subheader(ui.get("snapshot", "Financial health snapshot"))
+        st.metric(ui.get("monthly_savings", "Monthly savings"), money(saved_profile["monthly_savings"]))
+        st.metric(ui.get("emergency_fund", "Emergency fund"), f"{money(saved_profile['emergency_fund'])} ({saved_profile['emergency_fund_months']} months)")
+        st.metric(ui.get("debt_income", "Debt-to-income"), f"{saved_profile['debt_to_income_ratio']}%")
+        st.metric(ui.get("risk_profile", "Risk profile"), saved_profile["risk_profile"])
+        for scenario in saved_result["scenarios"]:
+            st.markdown(f"### {scenario['type'].replace('_', ' ')}")
+            st.write(scenario["description"])
+            st.write(scenario["financial_impact"])
+            st.caption(ui.get("cash_flow", "Cash flow: ") + scenario["monthly_cash_flow_impact"])
+        st.info(saved_result["final_insight"])
+        st.caption(saved_result["disclaimer"])
+        st.divider()
+        st.caption(ui.get("pdf_help", "The PDF will contain one translated outcome section for every supported language."))
+        if st.button(ui.get("pdf_button", "Generate multilingual PDF"), key="generate_multilingual_pdf"):
+            try:
+                api_key = _api_key_from_streamlit(st)
+                with st.status(ui.get("pdf_button", "Generate multilingual PDF"), expanded=True) as status:
+                    pdf_bytes = create_multilingual_outcome_pdf(
+                        saved_result,
+                        saved_profile,
+                        answers,
+                        saved_language,
+                        api_key,
+                        progress=st.write,
+                    )
+                    st.session_state.multilingual_pdf = pdf_bytes
+                    status.update(label=ui.get("pdf_ready", "Your multilingual PDF is ready."), state="complete")
+            except Exception as exc:
+                st.error(f"PDF generation failed: {exc}")
+        if st.session_state.get("multilingual_pdf"):
+            st.success(ui.get("pdf_ready", "Your multilingual PDF is ready."))
+            st.download_button(
+                label=ui.get("pdf_ready", "Download multilingual PDF"),
+                data=st.session_state.multilingual_pdf,
+                file_name="sarv_gyani_multilingual_outcome.pdf",
+                mime="application/pdf",
+                key="download_multilingual_pdf",
+            )
 
 
 def main() -> None:

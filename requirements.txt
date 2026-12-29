@@ -1,3 +1,5 @@
 streamlit>=1.40
 certifi>=2024.0.0
 pydantic>=2.0
+reportlab>=4.0
+pypdf>=5.0
