@@ -280,6 +280,90 @@ DISCLAIMER = (
 )
 
 
+STREAMLIT_UI = {
+    "Hindi": {
+        "title": "सर्व ज्ञानी · ओवरवर्ल्ड फाइनेंस",
+        "caption": "सारवम द्वारा संचालित AI-सहायता प्राप्त वित्तीय निर्णय समर्थन",
+        "stage": "स्टेज",
+        "quest": "क्वेस्ट",
+        "questions": {
+            "age": "उम्र और जीवन-स्थिति",
+            "income": "मासिक आय",
+            "expenses": "मासिक खर्च",
+            "assets": "बचत और संपत्तियां",
+            "liabilities": "मौजूदा देनदारियां",
+            "emergency": "आपातकालीन निधि और सुरक्षा",
+            "goals": "वित्तीय लक्ष्य",
+            "risk": "अनुभव और जोखिम क्षमता",
+            "flexibility": "लचीलापन और अनिश्चितता",
+            "decision": "आपके मन का फैसला",
+        },
+        "fields": {
+            "age": "उम्र",
+            "marital_status": "वैवाहिक स्थिति",
+            "dependents": "आश्रितों की संख्या",
+            "monthly_income": "मासिक हाथ में आय (₹)",
+            "additional_income": "अतिरिक्त मासिक आय (₹)",
+            "income_stability": "आय की स्थिरता",
+            "household": "घरेलू खर्च (₹)",
+            "housing": "आवास खर्च (₹)",
+            "education": "शिक्षा खर्च (₹)",
+            "savings": "बचत (₹)",
+            "fd": "FD/RD (₹)",
+            "mutual_funds": "म्यूचुअल फंड (₹)",
+            "debt_status": "क्या कोई मौजूदा कर्ज है?",
+            "home_balance": "होम लोन बकाया (₹)",
+            "home_emi": "होम लोन EMI (₹)",
+            "emergency_savings": "आपातकालीन बचत (₹)",
+            "health_insurance": "स्वास्थ्य बीमा",
+            "life_insurance": "जीवन बीमा",
+            "goals": "आपके वित्तीय लक्ष्य",
+            "experience": "निवेश का अनुभव",
+            "loss_reaction": "अगर निवेश 20% गिर जाए",
+            "market_comfort": "बाजार के उतार-चढ़ाव में सहजता",
+            "job_security": "नौकरी की सुरक्षा",
+            "income_change": "अपेक्षित आय परिवर्तन",
+            "large_expenses": "अपेक्षित बड़े खर्च (₹)",
+            "decision": "आप कौन सा वित्तीय फैसला लेना चाहते हैं?",
+        },
+        "options": {
+            "": "चुनें",
+            "Single": "अविवाहित",
+            "Married": "विवाहित",
+            "Other": "अन्य",
+            "Fixed": "निश्चित",
+            "Variable": "परिवर्तनशील",
+            "Seasonal": "मौसमी",
+            "Uncertain": "अनिश्चित",
+            "No": "नहीं",
+            "Yes": "हां",
+            "None": "कोई नहीं",
+            "Some": "कुछ",
+            "Experienced": "अनुभवी",
+            "Panic and sell": "घबराकर बेच दूंगा",
+            "Wait and review": "रुककर समीक्षा करूंगा",
+            "Invest more if fundamentals are sound": "बुनियादी स्थिति अच्छी हो तो और निवेश करूंगा",
+            "Low": "कम",
+            "Medium": "मध्यम",
+            "High": "उच्च",
+            "Decrease": "कमी",
+            "Stay similar": "लगभग समान",
+            "Increase": "बढ़ोतरी",
+        },
+        "previous": "← पिछली क्वेस्ट",
+        "continue": "अगली क्वेस्ट →",
+        "analyze": "मेरा फैसला क्राफ्ट करें",
+        "missing_decision": "कृपया उस वित्तीय फैसले का विवरण दें जिस पर आप विचार कर रहे हैं।",
+        "snapshot": "प्लेयर इन्वेंटरी स्नैपशॉट",
+        "monthly_savings": "मासिक बचत",
+        "emergency_fund": "आपातकालीन निधि",
+        "debt_income": "कर्ज-से-आय अनुपात",
+        "risk_profile": "जोखिम प्रोफाइल",
+        "cash_flow": "संसाधन प्रवाह: ",
+    },
+}
+
+
 HTML = r'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sarv Gyani · Financial clarity</title>
@@ -560,9 +644,6 @@ def run_streamlit_app() -> None:
         """,
         unsafe_allow_html=True,
     )
-    st.title("Sarv Gyani · Overworld Finance")
-    st.caption("AI-assisted financial decision support powered by Sarvam")
-
     if "answers" not in st.session_state:
         st.session_state.answers = {}
     if "step" not in st.session_state:
@@ -571,80 +652,103 @@ def run_streamlit_app() -> None:
         st.session_state.language = "English"
 
     language = st.selectbox("Language", list(LANGUAGES), key="language")
+    ui = STREAMLIT_UI.get(language, {})
+    labels = ui.get("fields", {})
+    options = ui.get("options", {})
+
+    def label(key: str, fallback: str) -> str:
+        return labels.get(key, fallback)
+
+    def option(value: str) -> str:
+        return options.get(value, value)
+
+    st.title(ui.get("title", "Sarv Gyani · Overworld Finance"))
+    st.caption(ui.get("caption", "AI-assisted financial decision support powered by Sarvam"))
     answers = st.session_state.answers
     step = st.session_state.step
 
     questions = [
-        ("Age and life stage", "Age", "age", "marital_status", "dependents"),
-        ("Monthly income", "Income", "monthly_income", "additional_income", "income_stability"),
-        ("Monthly expenses", "Expenses", "household", "housing", "education"),
-        ("Savings and assets", "Assets", "savings", "fd", "mutual_funds"),
-        ("Existing liabilities", "Liabilities", "debt_status", "home_balance", "home_emi"),
-        ("Emergency fund", "Protection", "emergency_savings", "health_insurance", "life_insurance"),
-        ("Financial goals", "Goals", "goals", None, None),
-        ("Risk appetite", "Risk", "experience", "loss_reaction", "market_comfort"),
-        ("Flexibility", "Uncertainty", "job_security", "income_change", "large_expenses"),
-        ("The decision", "Decision", "decision", None, None),
+        ("age", "Age and life stage", "age", "marital_status", "dependents"),
+        ("income", "Monthly income", "monthly_income", "additional_income", "income_stability"),
+        ("expenses", "Monthly expenses", "household", "housing", "education"),
+        ("assets", "Savings and assets", "savings", "fd", "mutual_funds"),
+        ("liabilities", "Existing liabilities", "debt_status", "home_balance", "home_emi"),
+        ("emergency", "Emergency fund", "emergency_savings", "health_insurance", "life_insurance"),
+        ("goals", "Financial goals", "goals", None, None),
+        ("risk", "Risk appetite", "experience", "loss_reaction", "market_comfort"),
+        ("flexibility", "Flexibility", "job_security", "income_change", "large_expenses"),
+        ("decision", "The decision", "decision", None, None),
     ]
 
-    title, _, field1, field2, field3 = questions[step]
+    question_key, default_title, field1, field2, field3 = questions[step]
+    title = ui.get("questions", {}).get(question_key, default_title)
     stage_icons = ["🌱", "⛏️", "🛡️", "🧰", "🔥"]
     st.markdown(
         f'<div class="mc-quest-banner"><span class="icon">{stage_icons[min(step // 2, 4)]}</span>'
-        f'<span>STAGE {min(step // 2 + 1, 5)} · QUEST {step + 1}/10<br>{title}</span></div>',
+        f'<span>{ui.get("stage", "STAGE")} {min(step // 2 + 1, 5)} · '
+        f'{ui.get("quest", "QUEST")} {step + 1}/10<br>{title}</span></div>',
         unsafe_allow_html=True,
     )
     st.progress((step + 1) / 10)
     st.subheader(f"{step + 1}/10 · {title}")
 
     if step == 0:
-        answers["age"] = st.number_input("Age", min_value=0, value=int(answers.get("age", 0)))
-        answers["marital_status"] = st.selectbox("Marital status", ["", "Single", "Married", "Other"], index=max(0, ["", "Single", "Married", "Other"].index(str(answers.get("marital_status", ""))) if str(answers.get("marital_status", "")) in ["", "Single", "Married", "Other"] else 0))
-        answers["dependents"] = st.number_input("Dependents", min_value=0, value=int(answers.get("dependents", 0)))
+        answers["age"] = st.number_input(label("age", "Age"), min_value=0, value=int(answers.get("age", 0)), key="field_age")
+        marital_options = ["", "Single", "Married", "Other"]
+        answers["marital_status"] = st.selectbox(label("marital_status", "Marital status"), marital_options, index=max(0, marital_options.index(str(answers.get("marital_status", ""))) if str(answers.get("marital_status", "")) in marital_options else 0), format_func=option, key="field_marital_status")
+        answers["dependents"] = st.number_input(label("dependents", "Dependents"), min_value=0, value=int(answers.get("dependents", 0)), key="field_dependents")
     elif step == 1:
-        answers["monthly_income"] = st.number_input("Monthly take-home income (₹)", min_value=0.0, value=float(answers.get("monthly_income", 0)))
-        answers["additional_income"] = st.number_input("Additional monthly income (₹)", min_value=0.0, value=float(answers.get("additional_income", 0)))
-        answers["income_stability"] = st.selectbox("Income stability", ["Fixed", "Variable", "Seasonal", "Uncertain"])
+        answers["monthly_income"] = st.number_input(label("monthly_income", "Monthly take-home income (₹)"), min_value=0.0, value=float(answers.get("monthly_income", 0)), key="field_monthly_income")
+        answers["additional_income"] = st.number_input(label("additional_income", "Additional monthly income (₹)"), min_value=0.0, value=float(answers.get("additional_income", 0)), key="field_additional_income")
+        income_options = ["Fixed", "Variable", "Seasonal", "Uncertain"]
+        answers["income_stability"] = st.selectbox(label("income_stability", "Income stability"), income_options, format_func=option, key="field_income_stability")
     elif step == 2:
-        for key, label in [("household", "Household"), ("housing", "Housing"), ("education", "Education")]:
-            answers[key] = st.number_input(f"{label} expenses (₹)", min_value=0.0, value=float(answers.get(key, 0)))
+        for key, fallback in [("household", "Household"), ("housing", "Housing"), ("education", "Education")]:
+            answers[key] = st.number_input(label(key, f"{fallback} expenses (₹)"), min_value=0.0, value=float(answers.get(key, 0)), key=f"field_{key}")
     elif step == 3:
-        for key, label in [("savings", "Savings"), ("fd", "FD/RD"), ("mutual_funds", "Mutual funds")]:
-            answers[key] = st.number_input(f"{label} (₹)", min_value=0.0, value=float(answers.get(key, 0)))
+        for key, fallback in [("savings", "Savings"), ("fd", "FD/RD"), ("mutual_funds", "Mutual funds")]:
+            answers[key] = st.number_input(label(key, f"{fallback} (₹)"), min_value=0.0, value=float(answers.get(key, 0)), key=f"field_{key}")
     elif step == 4:
-        answers["debt_status"] = st.selectbox("Existing debt?", ["No", "Yes"], index=0)
-        answers["home_balance"] = st.number_input("Home loan balance (₹)", min_value=0.0, value=float(answers.get("home_balance", 0)))
-        answers["home_emi"] = st.number_input("Home loan EMI (₹)", min_value=0.0, value=float(answers.get("home_emi", 0)))
+        debt_options = ["No", "Yes"]
+        answers["debt_status"] = st.selectbox(label("debt_status", "Existing debt?"), debt_options, index=debt_options.index(str(answers.get("debt_status", "No"))) if str(answers.get("debt_status", "No")) in debt_options else 0, format_func=option, key="field_debt_status")
+        answers["home_balance"] = st.number_input(label("home_balance", "Home loan balance (₹)"), min_value=0.0, value=float(answers.get("home_balance", 0)), key="field_home_balance")
+        answers["home_emi"] = st.number_input(label("home_emi", "Home loan EMI (₹)"), min_value=0.0, value=float(answers.get("home_emi", 0)), key="field_home_emi")
     elif step == 5:
-        answers["emergency_savings"] = st.number_input("Emergency savings (₹)", min_value=0.0, value=float(answers.get("emergency_savings", 0)))
-        answers["health_insurance"] = st.selectbox("Health insurance", ["Yes", "No"])
-        answers["life_insurance"] = st.selectbox("Life insurance", ["Yes", "No"])
+        answers["emergency_savings"] = st.number_input(label("emergency_savings", "Emergency savings (₹)"), min_value=0.0, value=float(answers.get("emergency_savings", 0)), key="field_emergency_savings")
+        yes_no = ["Yes", "No"]
+        answers["health_insurance"] = st.selectbox(label("health_insurance", "Health insurance"), yes_no, format_func=option, key="field_health_insurance")
+        answers["life_insurance"] = st.selectbox(label("life_insurance", "Life insurance"), yes_no, format_func=option, key="field_life_insurance")
     elif step == 6:
-        answers["goals"] = st.text_area("Your financial goals", value=str(answers.get("goals", "")))
+        answers["goals"] = st.text_area(label("goals", "Your financial goals"), value=str(answers.get("goals", "")), key="field_goals")
     elif step == 7:
-        answers["experience"] = st.selectbox("Investment experience", ["None", "Some", "Experienced"])
-        answers["loss_reaction"] = st.selectbox("If an investment fell 20%", ["Panic and sell", "Wait and review", "Invest more if fundamentals are sound"])
-        answers["market_comfort"] = st.selectbox("Market comfort", ["Low", "Medium", "High"])
+        experience_options = ["None", "Some", "Experienced"]
+        loss_options = ["Panic and sell", "Wait and review", "Invest more if fundamentals are sound"]
+        comfort_options = ["Low", "Medium", "High"]
+        answers["experience"] = st.selectbox(label("experience", "Investment experience"), experience_options, format_func=option, key="field_experience")
+        answers["loss_reaction"] = st.selectbox(label("loss_reaction", "If an investment fell 20%"), loss_options, format_func=option, key="field_loss_reaction")
+        answers["market_comfort"] = st.selectbox(label("market_comfort", "Market comfort"), comfort_options, format_func=option, key="field_market_comfort")
     elif step == 8:
-        answers["job_security"] = st.selectbox("Job security", ["Low", "Medium", "High"])
-        answers["income_change"] = st.selectbox("Expected income change", ["Decrease", "Stay similar", "Increase", "Uncertain"])
-        answers["large_expenses"] = st.number_input("Expected large expenses (₹)", min_value=0.0, value=float(answers.get("large_expenses", 0)))
+        security_options = ["Low", "Medium", "High"]
+        change_options = ["Decrease", "Stay similar", "Increase", "Uncertain"]
+        answers["job_security"] = st.selectbox(label("job_security", "Job security"), security_options, format_func=option, key="field_job_security")
+        answers["income_change"] = st.selectbox(label("income_change", "Expected income change"), change_options, format_func=option, key="field_income_change")
+        answers["large_expenses"] = st.number_input(label("large_expenses", "Expected large expenses (₹)"), min_value=0.0, value=float(answers.get("large_expenses", 0)), key="field_large_expenses")
     else:
-        answers["decision"] = st.text_area("What decision are you considering?", value=str(answers.get("decision", "")))
+        answers["decision"] = st.text_area(label("decision", "What decision are you considering?"), value=str(answers.get("decision", "")), key="field_decision")
 
     cols = st.columns([1, 1])
     with cols[0]:
-        if st.button("Previous", disabled=step == 0):
+        if st.button(ui.get("previous", "Previous"), disabled=step == 0, key="previous_button"):
             st.session_state.step -= 1
             st.rerun()
     with cols[1]:
         if step < 9:
-            if st.button("Continue", type="primary"):
+            if st.button(ui.get("continue", "Continue"), type="primary", key="continue_button"):
                 st.session_state.step += 1
                 st.rerun()
-        elif st.button("Analyze my decision", type="primary"):
+        elif st.button(ui.get("analyze", "Analyze my decision"), type="primary", key="analyze_button"):
             if not str(answers.get("decision", "")).strip():
-                st.error("Please describe the decision you are considering.")
+                st.error(ui.get("missing_decision", "Please describe the decision you are considering."))
             else:
                 try:
                     api_key = os.getenv("SARVAM_API_KEY")
@@ -654,16 +758,16 @@ def run_streamlit_app() -> None:
                     profile = calculate_profile(answers)
                     result = analyze_with_sarvam(language, answers, profile)
                     result["disclaimer"] = DISCLAIMER
-                    st.subheader("Financial health snapshot")
-                    st.metric("Monthly savings", money(profile["monthly_savings"]))
-                    st.metric("Emergency fund", f"{money(profile['emergency_fund'])} ({profile['emergency_fund_months']} months)")
-                    st.metric("Debt-to-income", f"{profile['debt_to_income_ratio']}%")
-                    st.metric("Risk profile", profile["risk_profile"])
+                    st.subheader(ui.get("snapshot", "Financial health snapshot"))
+                    st.metric(ui.get("monthly_savings", "Monthly savings"), money(profile["monthly_savings"]))
+                    st.metric(ui.get("emergency_fund", "Emergency fund"), f"{money(profile['emergency_fund'])} ({profile['emergency_fund_months']} months)")
+                    st.metric(ui.get("debt_income", "Debt-to-income"), f"{profile['debt_to_income_ratio']}%")
+                    st.metric(ui.get("risk_profile", "Risk profile"), profile["risk_profile"])
                     for index, scenario in enumerate(result["scenarios"]):
                         st.markdown(f"### {scenario['type'].replace('_', ' ')}")
                         st.write(scenario["description"])
                         st.write(scenario["financial_impact"])
-                        st.caption("Cash flow: " + scenario["monthly_cash_flow_impact"])
+                        st.caption(ui.get("cash_flow", "Cash flow: ") + scenario["monthly_cash_flow_impact"])
                     st.info(result["final_insight"])
                     st.caption(result["disclaimer"])
                 except Exception as exc:
