@@ -558,7 +558,7 @@ def create_multilingual_outcome_pdf(
             "source_language_code": "en-IN",
             "target_language_codes": target_codes,
             "original_filename": "sarv_gyani_outcome.pdf",
-            "genre": "general",
+            "genre": "NON_FICTION",
         },
     )
     job_id = job["job_id"]
