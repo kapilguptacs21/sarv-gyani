@@ -512,6 +512,54 @@ def run_streamlit_app() -> None:
     import streamlit as st
 
     st.set_page_config(page_title="Sarv Gyani", page_icon="⛏️", layout="wide")
+    st.markdown(
+        """
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+        :root { --mc-night:#102018; --mc-panel:#1b2b1d; --mc-panel-2:#263e27; --mc-line:#71925f; --mc-green:#79c24a; --mc-lime:#b6ec7c; --mc-text:#eff8e8; --mc-muted:#c1d4b7; }
+        .stApp {
+            background:
+                linear-gradient(rgba(12,24,15,.83),rgba(12,24,15,.88)),
+                repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 2px,transparent 2px 12px),
+                linear-gradient(135deg,#263f68 0 34%,#5d9cbd 34% 48%,#6da84b 48% 64%,#2d6332 64% 100%) !important;
+            color:var(--mc-text);
+        }
+        [data-testid="stHeader"] { background:transparent; }
+        [data-testid="stToolbar"] { visibility:hidden; }
+        .block-container { max-width:1100px; padding-top:2.4rem; padding-bottom:4rem; }
+        h1,h2,h3 { font-family:'Press Start 2P','Courier New',monospace !important; color:#f0ffd9 !important; text-shadow:4px 4px 0 #0a120b; letter-spacing:.02em; }
+        h1 { font-size:clamp(1.35rem,4vw,2.8rem) !important; line-height:1.35 !important; }
+        h2 { font-size:1.25rem !important; line-height:1.5 !important; }
+        h3 { font-size:1rem !important; line-height:1.5 !important; }
+        p, label, [data-testid="stCaptionContainer"], [data-testid="stWidgetLabel"] p { color:var(--mc-muted) !important; font-family:'VT323','Courier New',monospace !important; font-size:1.25rem !important; }
+        .mc-scene { position:relative; height:150px; margin:1rem 0 1.5rem; overflow:hidden; border:4px solid #0b120b; box-shadow:8px 8px 0 #080d08, inset 0 0 0 3px #71925f; background:linear-gradient(#5c9fc3 0 56%,#8bc95d 56% 70%,#3d7d38 70%); }
+        .mc-scene:after { content:''; position:absolute; inset:auto 0 0; height:42px; background:repeating-linear-gradient(90deg,#4e913f 0 18px,#3b7835 18px 36px); border-top:5px solid #285c2b; }
+        .mc-sun { position:absolute; right:10%; top:22px; width:38px; height:38px; background:#ffe98a; box-shadow:0 0 0 6px #edcb5b; }
+        .mc-cloud { position:absolute; left:14%; top:32px; width:70px; height:16px; background:#edf8ed; box-shadow:18px -10px 0 #edf8ed,38px 2px 0 #edf8ed; }
+        .mc-tree { position:absolute; bottom:43px; width:22px; height:52px; background:#68462c; z-index:2; box-shadow:0 -23px 0 #286332,14px -32px 0 #34753b,-12px -31px 0 #3f8444; }
+        .mc-tree.one { left:8%; } .mc-tree.two { right:24%; transform:scale(.8); }
+        .mc-mob,.mc-golem,.mc-player { position:absolute; bottom:37px; z-index:3; font-size:43px; filter:drop-shadow(3px 4px 0 #1b351d); }
+        .mc-player { left:42%; } .mc-golem { right:9%; } .mc-mob { left:65%; font-size:34px; }
+        .mc-quest-banner { display:flex; align-items:center; gap:14px; padding:14px 18px; margin:1rem 0; background:linear-gradient(90deg,#294b2c,#1b301e); border:3px solid #0b120b; box-shadow:inset 0 0 0 2px #71925f,5px 5px 0 #080d08; color:#eaffd7; font-family:'Press Start 2P','Courier New',monospace; font-size:.75rem; line-height:1.7; }
+        .mc-quest-banner .icon { font-size:1.7rem; }
+        .stProgress > div > div > div > div { background:repeating-linear-gradient(90deg,#69b943 0 14px,#a4e870 14px 18px) !important; }
+        div[data-baseweb="select"] > div, input, textarea { background:#102016 !important; color:#eff8e8 !important; border:2px solid #6c935d !important; border-radius:0 !important; box-shadow:inset 3px 3px 0 #081008 !important; font-family:'VT323','Courier New',monospace !important; font-size:1.25rem !important; }
+        div[data-baseweb="select"] > div:focus-within, input:focus, textarea:focus { border-color:#b7ee7d !important; box-shadow:0 0 0 3px #86c95b !important; }
+        .stButton > button { min-height:3rem; border:3px solid #0b120b !important; border-radius:0 !important; background:#6bb747 !important; color:#f5ffe9 !important; box-shadow:inset 3px 3px 0 #a9e87d,5px 5px 0 #080d08 !important; font-family:'Press Start 2P','Courier New',monospace !important; font-size:.7rem !important; text-shadow:2px 2px 0 #315522; }
+        .stButton > button:hover { background:#83d058 !important; transform:translate(1px,1px); }
+        [data-testid="stMetric"] { background:#1d3420; border:3px solid #0b120b; box-shadow:inset 0 0 0 2px #71925f,5px 5px 0 #080d08; padding:1rem; }
+        [data-testid="stMetricLabel"], [data-testid="stMetricValue"] { color:#eff8e8 !important; font-family:'VT323','Courier New',monospace !important; }
+        [data-testid="stAlert"] { border-radius:0; border:3px solid #71925f; background:#213a23; color:#eff8e8; }
+        hr { border-color:#71925f !important; }
+        </style>
+        <div class="mc-scene" aria-label="Minecraft Overworld scene">
+            <span class="mc-sun"></span><span class="mc-cloud"></span>
+            <span class="mc-tree one"></span><span class="mc-tree two"></span>
+            <span class="mc-player">🧑</span><span class="mc-mob">🐑</span><span class="mc-golem">🗿</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.title("Sarv Gyani · Overworld Finance")
     st.caption("AI-assisted financial decision support powered by Sarvam")
 
@@ -538,6 +586,12 @@ def run_streamlit_app() -> None:
     ]
 
     title, _, field1, field2, field3 = questions[step]
+    stage_icons = ["🌱", "⛏️", "🛡️", "🧰", "🔥"]
+    st.markdown(
+        f'<div class="mc-quest-banner"><span class="icon">{stage_icons[min(step // 2, 4)]}</span>'
+        f'<span>STAGE {min(step // 2 + 1, 5)} · QUEST {step + 1}/10<br>{title}</span></div>',
+        unsafe_allow_html=True,
+    )
     st.progress((step + 1) / 10)
     st.subheader(f"{step + 1}/10 · {title}")
 
